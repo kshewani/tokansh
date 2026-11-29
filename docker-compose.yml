@@ -1,0 +1,81 @@
+# TokANSH — Docker Compose for GCP VM deployment (gateway ignored)
+#
+# Services:
+#   frontend  — React + Vite SPA, built statically and served by nginx
+#   backend   — FastAPI modular monolith (Python/SQLite)
+#   nginx     — Reverse proxy: same-origin API routing for the frontend
+#
+# Usage:
+#   cp backend/.env.docker.example backend/.env.docker
+#   docker compose up --build
+#
+# Notes:
+#   - The DRUNIX gateway is intentionally omitted. Backend runs in fail-safe mode:
+#     /ready returns 503, no fabricated ledger connectivity.
+#   - The backend SQLite database is persisted in the tokansh_data volume.
+
+services:
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        VITE_API_MODE: real
+        VITE_API_BASE_URL: http://localhost
+    expose:
+      - "80"
+    depends_on:
+      - backend
+    networks:
+      - tokansh
+    restart: unless-stopped
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    env_file:
+      - ./backend/.env.docker
+    environment:
+      - APP_HOST=0.0.0.0
+      - APP_PORT=8000
+      - DATABASE_URL=sqlite:////data/tokansh.db
+      - LOG_LEVEL=INFO
+      - CORS_ORIGINS=http://localhost
+      - DEMO_AUTH_ENABLED=true
+      # DRUNIX_GATEWAY_URL is intentionally unset in Docker Compose.
+      # The gateway binds loopback-only (per DRUNIX security constraints) and
+      # cannot be reached from the backend container. Core DRUNIX ledger
+      # operations require a same-host gateway deployment outside this compose.
+      # Without the URL, the backend works in fail-safe mode: /ready returns 503,
+      # no fallback, no fabricated ledger connectivity.
+      - DRUNIX_GATEWAY_TIMEOUT_SECONDS=7
+      - INITIAL_ISSUE_PRICE_MINOR=100000
+    volumes:
+      - tokansh_data:/data
+    expose:
+      - "8000"
+    networks:
+      - tokansh
+    restart: unless-stopped
+
+  nginx:
+    image: nginx:alpine
+    volumes:
+      - ./nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+    ports:
+      - "80:80"
+    depends_on:
+      - frontend
+      - backend
+    networks:
+      - tokansh
+    restart: unless-stopped
+
+volumes:
+  tokansh_data:
+    driver: local
+
+networks:
+  tokansh:
+    driver: bridge

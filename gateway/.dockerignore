@@ -1,0 +1,10 @@
+bin/
+.env
+.env.docker.example
+.git/
+.gitignore
+OFFLINE-VERIFICATION.md
+README.md
+TRANSACTIONS.md
+scripts/
+coverage.out
