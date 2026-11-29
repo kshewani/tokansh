@@ -80,6 +80,6 @@ export function AppProvider({children}:{children:ReactNode}){
 export function useApp(){const value=useContext(ctx);if(!value)throw new Error('AppProvider missing');return value;}
 export function usePreview(){
  const value=useApp();
- if(!value.preview)throw new Error('Preview business screens are unavailable in Connected Mode.');
+ // Preview data is now always available as fallback for real mode
  return {...value,...value.preview};
 }

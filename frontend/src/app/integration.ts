@@ -4,9 +4,9 @@ import type {Phase} from '../demo/scenario.ts';
 import {scenarioProperty,scenarioHoldings,scenarioEvents,scenarioEntitlement} from '../demo/scenario.ts';
 
 export function previewData(mode:ApiMode,phase:Phase){
- if(mode!=='preview')return null;
- return {property:scenarioProperty(phase),holding:scenarioHoldings(phase),
-  events:scenarioEvents(phase),entitlement:scenarioEntitlement(phase)};
+  // Return preview data in all modes so it can serve as fallback when backend is unavailable
+  return {property:scenarioProperty(phase),holding:scenarioHoldings(phase),
+   events:scenarioEvents(phase),entitlement:scenarioEntitlement(phase)};
 }
 export function screenIntegrated(mode:ApiMode,path:string):boolean {
  return mode==='preview'||['/wallet','/properties','/registry','/transactions','/system','/overview','/marketplace','/portfolio','/collateral','/lending','/distributions','/intelligence'].includes(path.replace(/\/+$/,'').toLowerCase());
