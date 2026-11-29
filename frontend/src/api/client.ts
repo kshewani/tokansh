@@ -32,7 +32,7 @@ export function authFailure(store:StorageLike|null|undefined=browserStorage()):v
 export function apiConfiguration(env:{VITE_API_MODE?:string;VITE_API_BASE_URL?:string}):ApiConfiguration {
  const mode=env.VITE_API_MODE==='real'?'real':'preview';
  const baseUrl=(env.VITE_API_BASE_URL||'').trim().replace(/\/+$/,'');
- return {mode,baseUrl,configured:mode==='real'&&baseUrl.length>0};
+ return {mode,baseUrl,configured:mode==='real'};
 }
 
 export class RequestError extends Error {
