@@ -4,7 +4,7 @@ import type {Phase} from '../demo/scenario.ts';
 import {scenarioProperty,scenarioHoldings,scenarioEvents,scenarioEntitlement} from '../demo/scenario.ts';
 
 export function previewData(mode:ApiMode,phase:Phase){
-  // Return preview data in all modes so it can serve as fallback when backend is unavailable
+  if(mode!=='preview')return null;
   return {property:scenarioProperty(phase),holding:scenarioHoldings(phase),
    events:scenarioEvents(phase),entitlement:scenarioEntitlement(phase)};
 }

@@ -81,6 +81,9 @@ export function AppProvider({children}:{children:ReactNode}){
 export function useApp(){const value=useContext(ctx);if(!value)throw new Error('AppProvider missing');return value;}
 export function usePreview(){
  const value=useApp();
- // Preview data is now always available as fallback for real mode
- return {...value,...value.preview};
+ // Use preview data when in preview mode OR when in real mode but DRUNIX is unavailable
+ const usePreviewFallback=value.mode==='preview'||!value.drunixAvailable;
+ const previewData=usePreviewFallback?value.preview:null;
+ if(!previewData)throw new Error('Preview business screens are unavailable in Connected Mode with DRUNIX available.');
+ return {...value,...previewData};
 }
