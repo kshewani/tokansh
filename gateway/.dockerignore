@@ -1,6 +1,5 @@
 bin/
-.env
-.env.docker.example
+
 .git/
 .gitignore
 OFFLINE-VERIFICATION.md
