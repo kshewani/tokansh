@@ -21,7 +21,12 @@ services:
       dockerfile: Dockerfile
       args:
         VITE_API_MODE: real
-        VITE_API_BASE_URL: http://0.0.0.0
+        # Empty baseUrl => same-origin relative URLs. Nginx proxies /api/ to
+        # the backend, so the browser calls http://<vm-host>/api/v1/... which
+        # resolves to the VM where nginx+backend run. Do not hardcode
+        # http://localhost here — that refers to the client machine when
+        # accessed from a remote browser on a GCP VM.
+        VITE_API_BASE_URL: ""
     expose:
       - "80"
     depends_on:

@@ -32,6 +32,8 @@ export function authFailure(store:StorageLike|null|undefined=browserStorage()):v
 export function apiConfiguration(env:{VITE_API_MODE?:string;VITE_API_BASE_URL?:string}):ApiConfiguration {
  const mode=env.VITE_API_MODE==='real'?'real':'preview';
  const baseUrl=(env.VITE_API_BASE_URL||'').trim().replace(/\/+$/,'');
+ // In real mode, an empty baseUrl means same-origin (relative URLs),
+ // which works with nginx same-origin proxying on a VM/GCP deployment.
  return {mode,baseUrl,configured:mode==='real'};
 }
 
