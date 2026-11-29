@@ -15,7 +15,7 @@ type Message={kind:'error'|'info'|'submitted';text:string}|null;
 type Context={
  role:Role;demoSession:AuthSession|null;session:AuthSession|null;authStatus:'loading'|'authenticated'|'unauthenticated';authError:unknown;
  login:(username:string,password:string,expectedRole:AuthRole)=>Promise<void>;logout:()=>Promise<void>;phase:Phase;setPhase:(v:Phase)=>void;message:Message;notify:(v:Message)=>void;
- mode:ApiMode;backendReady:boolean;systemStatus:SystemStatus|null;loadingStatus:boolean;
+ mode:ApiMode;backendReady:boolean;drunixAvailable:boolean;systemStatus:SystemStatus|null;loadingStatus:boolean;
  statusError:unknown;retryStatus:()=>void;backendConfigured:boolean;
  preview:ReturnType<typeof previewData>;
  submit:(path:string,body:unknown)=>Promise<void>;submitting:boolean;
@@ -68,12 +68,13 @@ export function AppProvider({children}:{children:ReactNode}){
  const preview=useMemo(()=>previewData(API_MODE,phase),[phase]);
  // A failed/refetching observation must not leave an old CONNECTED badge visible.
  const systemStatus=health.isSuccess&&!health.isFetching?health.data:null;
+ const drunixAvailable=componentStatus(systemStatus,'Go gateway')==='CONNECTED';
  async function submit(path:string,body:unknown){
   await submitAction(API_MODE,()=>submissionGuard.current.run(()=>mutation.mutateAsync({path,body})),()=>
    notify({kind:'info',text:'UI preview only. This operation requires the Python API and verified DRUNIX connectivity; no ledger state was changed.'}));
  }
  return <ctx.Provider value={{role,demoSession:session,session,authStatus,authError,login,logout,phase,setPhase,message,notify,mode:API_MODE,
-  backendReady:componentStatus(systemStatus,'FastAPI')==='CONNECTED',systemStatus,loadingStatus:health.isFetching,
+  backendReady:componentStatus(systemStatus,'FastAPI')==='CONNECTED',drunixAvailable,systemStatus,loadingStatus:health.isFetching,
   statusError:health.error,retryStatus:()=>{void health.refetch();},backendConfigured:realBackendConfigured,
   preview,submit,submitting:mutation.isPending}}>{children}</ctx.Provider>;
 }

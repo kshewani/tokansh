@@ -12,7 +12,7 @@ import {Status} from '../components/ui/status';
 import {Button} from '../components/ui/button';
 const trend=[{month:'Jun',value:95},{month:'Jul',value:96},{month:'Aug',value:97},{month:'Sep',value:98},{month:'Oct',value:99},{month:'Nov',value:100}];
 function QuickLink({to,label}:{to:string;label:string}){return <Button asChild variant="secondary" size="sm"><Link to={to}>{label}<ChevronRight size={15}/></Link></Button>;}
-export function Overview(){const {mode,role}=useApp();if(role==='LENDER')return <Navigate to="/lending" replace/>;return mode==='real'?<ConnectedPortfolio dashboard/>:<><InvestorWelcome/><div className="mb-5"><CashSummary/></div><PreviewOverview/></>;}
+export function Overview(){const {mode,role,drunixAvailable}=useApp();if(role==='LENDER')return <Navigate to="/lending" replace/>;return drunixAvailable?<ConnectedPortfolio dashboard/>:<><InvestorWelcome/><div className="mb-5"><CashSummary/></div><PreviewOverview/></>;}
 function PreviewOverview(){
  const {role,phase,property,holding,events}=usePreview();
  const isIssuer=role==='ISSUER',isLender=role==='LENDER';
@@ -47,7 +47,7 @@ function PreviewOverview(){
  </div>
  </>;
 }
-export function Portfolio(){const {mode}=useApp();return mode==='real'?<ConnectedPortfolio/>:<PreviewPortfolio/>;}
+export function Portfolio(){const {drunixAvailable}=useApp();return drunixAvailable?<ConnectedPortfolio/>:<PreviewPortfolio/>;}
 function PreviewPortfolio(){
  const {holding,phase,entitlement}=usePreview();
  return <><SectionHeading title="Investor Portfolio" description="ANSH economic interests and separate external REIT examples; all values are illustrative."/>

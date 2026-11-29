@@ -10,7 +10,7 @@ import {Card,Metric,SectionHeading,EmptyState} from '../components/ui/card';
 import {ReviewDialog} from '../components/ui/dialog';
 import {Field,DataRow} from '../components/ui/form';
 import {Status} from '../components/ui/status';
-export function Collateral(){const {mode}=useApp();return mode==='real'?<FinancingWorkspace/>:<PreviewCollateral/>;}
+export function Collateral(){const {drunixAvailable}=useApp();return drunixAvailable?<FinancingWorkspace/>:<PreviewCollateral/>;}
 function PreviewCollateral(){
  const {phase,holding,submit,submitting,notify}=usePreview();
  const [quantity,setQuantity]=useState(200),[transfer,setTransfer]=useState(350),[open,setOpen]=useState(false);
@@ -41,7 +41,7 @@ function PreviewCollateral(){
  <ReviewDialog open={open} onOpenChange={setOpen} title="Review collateral pledge" description="The frontend cannot lock units. Only a confirmed DRUNIX pledge transaction can restrict transfers." onConfirm={async()=>{await submit(route.pledges,payload);setOpen(false);}} busy={submitting} confirmLabel="Submit pledge request"><dl><DataRow label="Property" value={sample.name}/><DataRow label="Pledged units requested" value={integer(quantity)}/><DataRow label="Indicative collateral value" value={inr(quantity*10000)}/><DataRow label="Indicative loan value" value={inr(quantity*10000*.6)}/><DataRow label="Status after submission" value="Pending backend / DRUNIX verification"/></dl></ReviewDialog>
  </>;
 }
-export function Lending(){const {mode}=useApp();return mode==='real'?<FinancingWorkspace/>:<PreviewLending/>;}
+export function Lending(){const {drunixAvailable}=useApp();return drunixAvailable?<FinancingWorkspace/>:<PreviewLending/>;}
 function PreviewLending(){
  const {role,phase,holding,submit,submitting,notify}=usePreview();
  const [open,setOpen]=useState<'apply'|'assess'|'approve'|'reject'|'disburse'|'repay'|'release'|null>(null);

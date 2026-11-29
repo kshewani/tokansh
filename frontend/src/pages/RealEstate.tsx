@@ -19,8 +19,8 @@ function TransitionTimeline({phase}:{phase:string}){
  return <ol className="space-y-4">{labels.map((label,i)=><li key={label} className="flex items-start gap-3"><span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-slate-100 text-xs font-bold text-[#1769AA]">{i+1}</span><div><p className="text-sm font-semibold text-slate-700">{label}</p><p className="mt-1 text-xs text-slate-500">{i<3?'Supporting workflow stage':i===3?'Submission requires Python and DRUNIX':i===4?'Only actual commit permits success':'Only refresh after verified commit'}</p></div><Status value={i===0&&phase==='PURCHASED'?'PREVIEW_ONLY':'UNAVAILABLE'}/></li>)}</ol>;
 }
 export function Registry(){
- const {mode}=useApp();
- return mode==='real'?<ConnectedRegistry/>:<PreviewRegistry/>;
+ const {drunixAvailable}=useApp();
+ return drunixAvailable?<ConnectedRegistry/>:<PreviewRegistry/>;
 }
 function ConnectedRegistry(){
  const {session}=useApp();
@@ -93,8 +93,8 @@ function PreviewRegistry(){
  </>;
 }
 export function Issuance(){
- const {mode}=useApp();
- return mode==='real'?<ConnectedIssuance/>:<PreviewIssuance/>;
+ const {drunixAvailable}=useApp();
+ return drunixAvailable?<ConnectedIssuance/>:<PreviewIssuance/>;
 }
 function ConnectedIssuance(){
  const {session}=useApp();
@@ -161,7 +161,7 @@ function PreviewIssuance(){
  <ReviewDialog open={open} onOpenChange={setOpen} title="Review ANSH issuance" description="This request requires authorization, committed property registration and actual DRUNIX transaction finality." onConfirm={async()=>{await submit(route.issuances,payload);setOpen(false);}} busy={submitting} confirmLabel="Submit issuance request"><dl><DataRow label="Property" value={sample.name}/><DataRow label="Quantity" value={integer(quantity)+' ANSH'}/><DataRow label="Issue price" value={inr(sample.unitPrice)}/><DataRow label="Total value" value={inr(quantity*Number(sample.unitPrice))}/></dl></ReviewDialog>
  </>;
 }
-export function Marketplace(){const {mode}=useApp();return mode==='real'?<ConnectedMarketplace/>:<PreviewMarketplace/>;}
+export function Marketplace(){const {drunixAvailable}=useApp();return drunixAvailable?<ConnectedMarketplace/>:<PreviewMarketplace/>;}
 function PreviewMarketplace(){
  const {phase,property,holding,submit,submitting}=usePreview();
  const [quantity,setQuantity]=useState(500),[open,setOpen]=useState(false),[showDetails,setShowDetails]=useState(false);

@@ -15,7 +15,7 @@ import {Card,Metric,SectionHeading,EmptyState} from '../components/ui/card';
 import {DataRow,Field} from '../components/ui/form';
 import {ReviewDialog} from '../components/ui/dialog';
 import {Status} from '../components/ui/status';
-export function Distributions(){const {mode}=useApp();return mode==='real'?<CurrentDistributions/>:<PreviewDistributions/>;}
+export function Distributions(){const {drunixAvailable}=useApp();return drunixAvailable?<CurrentDistributions/>:<PreviewDistributions/>;}
 function PreviewDistributions(){
  const {role,phase,entitlement,submit,submitting}=usePreview();
  const [recordDate,setRecordDate]=useState(sample.recordDate),[amount,setAmount]=useState(sample.distribution),[open,setOpen]=useState(false);
@@ -56,7 +56,7 @@ export function Audit({mode='audit'}:{mode?:'audit'|'transactions'}){
  </Card><div className="mt-5 rounded-lg border border-blue-200 bg-blue-50 p-4 text-xs leading-6 text-blue-900"><strong>Transaction integrity:</strong> Submission, unknown outcome and reconciliation-required states are distinct from COMMITTED. This frontend does not fabricate a DRUNIX transaction ID. Current selected illustration: {phase}.</div>
  </>;
 }
-export function Intelligence(){const {mode}=useApp();return mode==='real'?<AssetResearch/>:<PreviewIntelligence/>;}
+export function Intelligence(){const {drunixAvailable}=useApp();return drunixAvailable?<AssetResearch/>:<PreviewIntelligence/>;}
 function PreviewIntelligence(){
  const [occupancy,setOccupancy]=useState(94),[valuation,setValuation]=useState(100),[rental,setRental]=useState(8.2);
  const data=[{name:'Current',value:100},{name:'Scenario',value:valuation}];
