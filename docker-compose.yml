@@ -53,8 +53,8 @@ services:
       - INITIAL_ISSUE_PRICE_MINOR=100000
     volumes:
       - tokansh_data:/data
-    expose:
-      - "8000"
+    ports:
+      - "8000:8000"
     networks:
       - tokansh
     restart: unless-stopped
