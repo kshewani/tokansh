@@ -63,6 +63,7 @@ ledger-data/
 wallets/
 crypto-config/
 channel-artifacts/
+drunix-certs/
 
 # Docker overrides
 docker-compose.override.yml
