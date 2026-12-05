@@ -22,7 +22,7 @@ The running DRUNIX network uses these container names (mapped to host ports):
 
 Gateway configuration (in `gateway/.env`):
 - `DRUNIX_PEER_ENDPOINT=dns:///host.docker.internal:7051` (lp1.org1)
-- `DRUNIX_TLS_SERVER_NAME=lp1.org1`
+- `DRUNIX_TLS_SERVER_NAME=peer0.org1.example.com` (must match the peer TLS certificate SAN)
 - `DRUNIX_CHAINCODE=basic` (readonly diagnostics)
 - `DRUNIX_CHANNEL=mychannel`
 - `DRUNIX_MSP_ID=Org1MSP`

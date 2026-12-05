@@ -58,8 +58,11 @@ services:
       - INITIAL_ISSUE_PRICE_MINOR=100000
     volumes:
       - tokansh_data:/data
-    ports:
-      - "8000:8000"
+    # Host port 8000 is intentionally not published: nginx proxies /api to
+    # backend over the Docker network, and this host already runs a local
+    # backend service on 8000.
+    expose:
+      - "8000"
     networks:
       - tokansh
     restart: unless-stopped
@@ -80,6 +83,8 @@ services:
       - ./drunix-certs:/certs:ro
     ports:
       - "8001:8001"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     networks:
       - tokansh
     restart: unless-stopped

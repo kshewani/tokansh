@@ -15,7 +15,7 @@ from app.errors import ApplicationError
 from app.properties.models import Property
 
 STATES = ('CREATED','PREPARED','SUBMISSION_PENDING','SUBMITTED','COMMITTED_VALID','COMMITTED_INVALID','UNKNOWN')
-SIGNER = 'Org1MSP:54690b215edf0e4065332b7b3bd6387dad86f6a36de54b2c49b945309abac59c'
+SIGNER = 'Org1MSP:9c8bc289410d1587a5a0df6a839db25783475d50615d1f4009c9fe0442b5475b'
 FIELDS = ('command_version','operation_id','property_id','issuer_id','approval_reference','approval_digest','approved_supply','issue_price_minor','currency')
 
 

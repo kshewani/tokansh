@@ -28,7 +28,7 @@ func TestConfiguration(t *testing.T) {
 	if c.ListenAddress != "127.0.0.1:8001" || c.Channel != "mychannel" || c.Chaincode != "basic" {
 		t.Fatal("unsafe defaults")
 	}
-	for _, pair := range [][2]string{{"DRUNIX_KEY_PATH", ""}, {"DRUNIX_PEER_ENDPOINT", ":7051"}, {"DRUNIX_PEER_ENDPOINT", "localhost:bad"}, {"DRUNIX_LISTEN_ADDRESS", "0.0.0.0:8001"}, {"DRUNIX_LISTEN_ADDRESS", "127.0.0.1:0"}, {"DRUNIX_CHANNEL", "other"}, {"DRUNIX_CHAINCODE", "other"}, {"DRUNIX_EVALUATE_TIMEOUT", "0s"}, {"DRUNIX_EVALUATE_TIMEOUT", "30s"}} {
+	for _, pair := range [][2]string{{"DRUNIX_KEY_PATH", ""}, {"DRUNIX_PEER_ENDPOINT", ":7051"}, {"DRUNIX_PEER_ENDPOINT", "localhost:bad"}, {"DRUNIX_LISTEN_ADDRESS", "10.0.0.1:8001"}, {"DRUNIX_LISTEN_ADDRESS", "127.0.0.1:0"}, {"DRUNIX_CHANNEL", "other"}, {"DRUNIX_CHAINCODE", "other"}, {"DRUNIX_EVALUATE_TIMEOUT", "0s"}, {"DRUNIX_EVALUATE_TIMEOUT", "30s"}} {
 		t.Run(pair[0]+pair[1], func(t *testing.T) {
 			env := configEnv()
 			env[pair[0]] = pair[1]

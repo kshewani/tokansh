@@ -29,7 +29,7 @@ func main() {
 	if len(key) == 32 && len(operator) == 32 {
 		service.Ledger, err = registration.NewSDK(sdk.GatewayClient(), c.MSPID, c.CertPath)
 		if err != nil {
-			log.Fatal("registration signer configuration failed")
+			log.Fatalf("registration signer configuration failed: %v", err)
 		}
 	}
 	mux := http.NewServeMux()
