@@ -92,7 +92,7 @@ function TransferForm({kind}:{kind:'ACQUISITION'|'TRANSFER'}){
   </ReviewDialog>
  </Card>;
 }
-function purchaseFailureMessage(value:unknown){
+function purchaseFailureMessage(value:unknown):string{
  if(!(value instanceof RequestError))return errorFeedback(value);
  return purchaseCodeMessage(value.code)||errorFeedback(value);
 }
@@ -108,13 +108,13 @@ function purchaseCodeMessage(code:string|null){
  return code?messages[code]||null:null;
 }
 
-function PurchaseFeedback({purchase,propertyName,propertySymbol,purchaseError,refreshError,reconcilePending,onReconcile,onNewPurchase}:{purchase:ReturnType<typeof parsePurchase>|null;propertyName:string|undefined;propertySymbol:string;purchaseError:unknown;refreshError:unknown;reconcilePending:boolean;onReconcile:()=>void;onNewPurchase:()=>void}){
+function PurchaseFeedback({purchase,propertyName,propertySymbol,purchaseError,refreshError,reconcilePending,onReconcile,onNewPurchase}:{purchase:ReturnType<typeof parsePurchase>|null;propertyName:string|undefined;propertySymbol:string;purchaseError:string|null|undefined;refreshError:string|null|undefined;reconcilePending:boolean;onReconcile:()=>void;onNewPurchase:()=>void}){
  if(purchase){
   if(purchaseFeedbackState(purchase.state)==='success')return <div role="status" aria-live="polite" className="rounded-lg border border-emerald-400/40 bg-emerald-950/30 p-3 text-sm text-emerald-100"><div className="flex items-center gap-2 font-bold text-emerald-200"><CheckCircle2 size={17}/>Purchase successful.</div><p className="mt-1">{purchase.quantity} {propertySymbol} purchased for {priceMinorToRupees(purchase.total_amount_minor)}{propertyName?` · ${propertyName}`:''}.</p>{refreshError&&<p className="mt-2 text-amber-200">Purchase confirmed. Portfolio, wallet or marketplace observations could not all be refreshed; the transaction is not being retried.</p>}<div className="mt-3 flex flex-wrap gap-2"><Button type="button" size="sm" asChild><Link to="/portfolio">View Portfolio <ArrowRight size={14}/></Link></Button><Button type="button" size="sm" variant="secondary" onClick={onNewPurchase}>New purchase</Button></div></div>;
-  if(purchaseFeedbackState(purchase.state)==='pending')return <div role="status" aria-live="polite" className="rounded-lg border border-amber-300/40 bg-amber-950/25 p-3 text-sm text-amber-100"><div className="flex items-center gap-2 font-bold text-amber-200"><Clock3 size={17}/>Purchase confirmation pending.</div><p className="mt-1">The original operation is still being confirmed. Do not submit another purchase.</p><p className="mt-2 text-xs text-amber-200/80">Operation: <span className="break-all font-mono">{purchase.operation_id}</span> · idempotency recovery is retained.</p>{purchaseError&&<p role="alert" className="mt-2 text-red-200">Reconciliation did not complete: {purchaseFailureMessage(purchaseError)}</p>}<Button type="button" className="mt-3" size="sm" variant="secondary" disabled={reconcilePending} onClick={onReconcile}>{reconcilePending?'Reconciling…':'Reconcile purchase'}</Button></div>;
+  if(purchaseFeedbackState(purchase.state)==='pending')return <div role="status" aria-live="polite" className="rounded-lg border border-amber-300/40 bg-amber-950/25 p-3 text-sm text-amber-100"><div className="flex items-center gap-2 font-bold text-amber-200"><Clock3 size={17}/>Purchase confirmation pending.</div><p className="mt-1">The original operation is still being confirmed. Do not submit another purchase.</p><p className="mt-2 text-xs text-amber-200/80">Operation: <span className="break-all font-mono">{purchase.operation_id}</span> · idempotency recovery is retained.</p>{purchaseError&&<p role="alert" className="mt-2 text-red-200">Reconciliation did not complete: {purchaseFailureMessage(purchaseError) as React.ReactNode}</p>}<Button type="button" className="mt-3" size="sm" variant="secondary" disabled={reconcilePending} onClick={onReconcile}>{reconcilePending?'Reconciling…':'Reconcile purchase'}</Button></div>;
   return <div role="alert" className="rounded-lg border border-red-400/40 bg-red-950/30 p-3 text-sm text-red-100"><div className="flex items-center gap-2 font-bold text-red-200"><AlertCircle size={17}/>Purchase unsuccessful.</div><p className="mt-1">{purchaseCodeMessage(purchase.error_code)||'The purchase could not be confirmed. Review the operation details before retrying.'}</p><details className="mt-2 text-xs"><summary>Technical details</summary><p>Code: {purchase.error_code||'Unavailable'} · Operation: <span className="break-all font-mono">{purchase.operation_id}</span>{purchase.transaction_id?` · Transaction: ${purchase.transaction_id}`:''}</p></details><Button type="button" className="mt-3" size="sm" variant="secondary" onClick={onNewPurchase}>New purchase</Button></div>;
  }
- if(purchaseError)return <div role="alert" className="rounded-lg border border-red-400/40 bg-red-950/30 p-3 text-sm text-red-200"><div className="flex items-center gap-2 font-bold text-red-200"><AlertCircle size={17}/>Purchase unsuccessful.</div><p className="mt-1">{purchaseFailureMessage(purchaseError)}</p>{purchaseError instanceof RequestError&&<details className="mt-2 text-xs"><summary>Technical details</summary><p>Code: {purchaseError.code}{purchaseError.correlationId?` · Reference: ${purchaseError.correlationId}`:''}</p></details>}</div>;
+ if(purchaseError)return <div role="alert" className="rounded-lg border border-red-400/40 bg-red-950/30 p-3 text-sm text-red-200"><div className="flex items-center gap-2 font-bold text-red-200"><AlertCircle size={17}/>Purchase unsuccessful.</div><p className="mt-1">{purchaseFailureMessage(purchaseError) as React.ReactNode}</p></div>;
  return null;
 }
 
@@ -125,8 +125,8 @@ export function ConnectedMarketplace(){
  const requestedProperty=searchParams.get('property');
  const [selectedId,setSelectedId]=useState('');
  const [quantity,setQuantity]=useState('1');
- const [purchaseError,setPurchaseError]=useState<unknown>(null);
- const [refreshError,setRefreshError]=useState<unknown>(null);
+ const [purchaseError,setPurchaseError]=useState<string|null>(null);
+ const [refreshError,setRefreshError]=useState<string|null>(null);
  const [purchase,setPurchase]=useState<ReturnType<typeof parsePurchase>|null>(null);
  const offerings=useQuery({queryKey:['marketplace-offerings'],queryFn:async()=>parseOfferings(await request<unknown>(route.offerings))});
  const properties=useQuery({queryKey:['marketplace-properties'],queryFn:async()=>parsePropertyPage(await request<unknown>(route.properties))});
@@ -153,8 +153,8 @@ export function ConnectedMarketplace(){
    const result=parsePurchase(await request<unknown>(route.purchases,{method:'POST',body:{offering_id:selected.id,quantity:value},idempotencyKey:key,correlationId:key}));
    if(typeof window!=='undefined')writePurchaseRecovery(window.sessionStorage,storageKey,{key,operationId:result.operation_id,result});
    return result;
-  },onSuccess:result=>{setPurchase(result);setPurchaseError(null);if(result.state==='SETTLED'){setQuantity('1');void refreshAfterPurchase();}},onError:value=>{setPurchase(null);setPurchaseError(value);setRefreshError(null);}});
- const reconcile=useMutation({mutationFn:async()=>{if(!purchase)throw new Error('No purchase operation to reconcile.');return parsePurchase(await request<unknown>(route.purchases+'/'+purchase.operation_id+'/reconcile',{method:'POST',correlationId:purchase.operation_id}));},onSuccess:result=>{setPurchase(result);setPurchaseError(null);if(result.state==='SETTLED'){setQuantity('1');void refreshAfterPurchase();}},onError:value=>setPurchaseError(value)});
+  },onSuccess:result=>{setPurchase(result);setPurchaseError(null);if(result.state==='SETTLED'){setQuantity('1');void refreshAfterPurchase();}},onError:value=>{setPurchase(null);setPurchaseError(value instanceof Error?value.message:String(value));setRefreshError(null);}});
+ const reconcile=useMutation({mutationFn:async()=>{if(!purchase)throw new Error('No purchase operation to reconcile.');return parsePurchase(await request<unknown>(route.purchases+'/'+purchase.operation_id+'/reconcile',{method:'POST',correlationId:purchase.operation_id}));},onSuccess:result=>{setPurchase(result);setPurchaseError(null);if(result.state==='SETTLED'){setQuantity('1');void refreshAfterPurchase();}},onError:value=>setPurchaseError(value instanceof Error?value.message:String(value))});
  let total='0';try{if(/^[0-9]+$/.test(quantity)&&selected)total=String(BigInt(selected.price_minor)*BigInt(quantity));}catch{/* Keep invalid input at zero until corrected. */}
   return <><SectionHeading title="ANSH Marketplace" description="Purchase eligible primary and secondary ANSH offerings. Cash is recorded in the application; ownership changes only after confirmed DRUNIX transfer." action={<Button asChild variant="secondary"><Link to="/portfolio">My portfolio <ArrowRight size={15}/></Link></Button>}/>
   <div className="mt-5 grid items-start gap-5 xl:grid-cols-[1.05fr_1fr]">
