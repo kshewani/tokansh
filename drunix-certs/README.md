@@ -8,7 +8,24 @@ Place your DRUNIX network certificates here. These are mounted to `/certs/` in t
 |------|-------------|--------|
 | `User1@org1.example.com-cert.pem` | Org1 User1 signing certificate | `~/projects/drunix/drunix-network/test-network/organizations/peerOrganizations/org1.example.com/users/User1@org1.example.com/msp/signcerts/User1@org1.example.com-cert.pem` |
 | `User1@org1.example.com-key` | Org1 User1 private key | `~/projects/drunix/drunix-network/test-network/organizations/peerOrganizations/org1.example.com/users/User1@org1.example.com/msp/keystore/*_sk` |
-| `peer0.org1.example.com-tls-ca.crt` | Peer0 TLS CA certificate | `~/projects/drunix/drunix-network/test-network/organizations/peerOrganizations/org1.example.com/peers/peer0.org1.example.com/tls/ca.crt` |
+| `peer0.org1.example.com-tls-ca.crt` | Peer TLS CA certificate | `~/projects/drunix/drunix-network/test-network/organizations/peerOrganizations/org1.example.com/peers/peer0.org1.example.com/tls/ca.crt` |
+
+## Current DRUNIX Containers
+
+The running DRUNIX network uses these container names (mapped to host ports):
+
+| Container | Host Port | Role |
+|-----------|-----------|------|
+| `lp1.org1` | 7051 | Lead Peer Org1 (gateway connects here) |
+| `cp.org1` | 7061 | Committing Peer Org1 |
+| `vs1.org1` | 7071 | VSCC Org1 |
+
+Gateway configuration (in `gateway/.env`):
+- `DRUNIX_PEER_ENDPOINT=dns:///host.docker.internal:7051` (lp1.org1)
+- `DRUNIX_TLS_SERVER_NAME=lp1.org1`
+- `DRUNIX_CHAINCODE=basic` (readonly diagnostics)
+- `DRUNIX_CHANNEL=mychannel`
+- `DRUNIX_MSP_ID=Org1MSP`
 
 ## Certificate Requirements
 

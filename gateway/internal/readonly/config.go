@@ -43,8 +43,9 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 	}
 	host, port, err := net.SplitHostPort(c.ListenAddress)
 	portNumber, portErr := strconv.Atoi(port)
-	if err != nil || portErr != nil || portNumber < 1 || portNumber > 65535 || net.ParseIP(host) == nil || !net.ParseIP(host).IsLoopback() {
-		return c, fmt.Errorf("DRUNIX_LISTEN_ADDRESS must bind a loopback IP")
+	ip := net.ParseIP(host)
+	if err != nil || portErr != nil || portNumber < 1 || portNumber > 65535 || ip == nil || (!ip.IsLoopback() && host != "0.0.0.0") {
+		return c, fmt.Errorf("DRUNIX_LISTEN_ADDRESS must bind a loopback IP or 0.0.0.0")
 	}
 	if value := getenv("DRUNIX_EVALUATE_TIMEOUT"); value != "" {
 		c.EvaluateTimeout, err = time.ParseDuration(value)
