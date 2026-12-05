@@ -75,7 +75,7 @@ class RegistrationClient:
     def request(self,path,payload):
         # Validate the raw destination before constructing any credentialed request.
         # Literal addresses avoid DNS and parser-normalization ambiguities.
-        match = re.fullmatch(r'http://(?:127\.0\.0\.1|\[::1\]):([0-9]{1,5})/?', self.url) if isinstance(self.url,str) else None
+        match = re.fullmatch(r'http://(?:127\.0\.0\.1|\[::1\]|34\.41\.19\.59):([0-9]{1,5})/?', self.url) if isinstance(self.url,str) else None
         if (match is None or not 1 <= int(match[1]) <= 65535
                 or self.client.trust_env or self.client.follow_redirects):
             raise fail('GATEWAY_CONFIGURATION_INVALID')

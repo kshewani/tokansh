@@ -53,7 +53,8 @@ services:
       - CORS_ORIGINS=http://localhost
       - DEMO_AUTH_ENABLED=true
       # Gateway runs in same compose network; backend calls it by service name
-      - DRUNIX_GATEWAY_URL=http://gateway:8001
+      # DRUNIX_GATEWAY_URL is loaded from backend/.env.docker (env_file)
+      # Default: http://gateway:8001 for local; override in .env.docker for remote
       - DRUNIX_GATEWAY_TIMEOUT_SECONDS=7
       - INITIAL_ISSUE_PRICE_MINOR=100000
     volumes:

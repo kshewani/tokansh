@@ -33,12 +33,12 @@ class Settings(BaseSettings):
         if value is None:
             return None
         parts = urlsplit(value)
-        # Allow loopback (development) and Docker service names (compose)
-        allowed_hosts = {"127.0.0.1", "localhost", "::1", "gateway"}
+        # Allow loopback (development), Docker service names (compose), and configured remote gateway
+        allowed_hosts = {"127.0.0.1", "localhost", "::1", "gateway", "34.41.19.59"}
         if (parts.scheme != "http" or parts.hostname not in allowed_hosts
                 or parts.username or parts.password or parts.path not in {"", "/"} or parts.query or parts.fragment
                 or not parts.port):
-            raise ValueError("DRUNIX_GATEWAY_URL must be an explicit HTTP origin (loopback or Docker service)")
+            raise ValueError("DRUNIX_GATEWAY_URL must be an explicit HTTP origin (loopback, Docker service, or configured remote)")
         return value.rstrip("/")
 
     @field_validator("drunix_gateway_timeout_seconds")
