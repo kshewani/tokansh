@@ -117,7 +117,7 @@ test('connected marketplace disables purchase when authoritative wallet data is 
  cache.setQueryData(['marketplace-properties'],[]);
  const html=renderToStaticMarkup(h(QueryClientProvider,{client:cache},h(MemoryRouter,null,h(AppProvider,null,h(InvestorProvider,null,h(ConnectedMarketplace))))));
  assert.match(html,/Available cash/);assert.match(html,/Unavailable/);
- assert.match(html,/disabled=""[^>]*>Purchase existing ANSH/s);
+ assert.match(html,/disabled=""[^>]*>Purchase ANSH/s);
  assert.doesNotMatch(html,/500 ANSH|100,000 ANSH|COMMITTED_VALID|Simulated payment outcome/);
  cache.clear();
 });
@@ -125,8 +125,11 @@ test('connected marketplace disables purchase when authoritative wallet data is 
 const {ReservationNotice,LoanDetails}=await import('../src/pages/Financing.tsx');
 test('financing notice explicitly separates reservation and transferable ownership',()=>{
  const html=renderToStaticMarkup(h(ReservationNotice));
- assert.match(html,/no blockchain lock or legal pledge/);assert.match(html,/remain transferable on DRUNIX/);
- assert.match(html,/never your displayed transferable balance/);
+ assert.match(html,/remain owned/i);
+ assert.match(html,/unavailable for new transfers, offerings or financing applications/i);
+ assert.match(html,/until the associated lender releases them after full repayment/i);
+ assert.match(html,/application-level simulated reservation/i);
+ assert.match(html,/no blockchain lock or legal pledge/i);
 });
 test('financing detail shows simulated loan amounts, dated lifecycle and the correct repayment/release action',()=>{
  const base={id:'70000000-0000-4000-8000-000000000001',quantity:1,state:'DISBURSED',ltv_percent:60,
@@ -137,7 +140,7 @@ test('financing detail shows simulated loan amounts, dated lifecycle and the cor
  assert.match(html,/APPLICATION RECORD/);assert.match(html,/₹6,600.00/);assert.match(html,/Record full repayment/);assert.match(html,/dateTime="2026-11-20T10:00:00Z"/i);
  assert.doesNotMatch(html,/Release application reservation/);
  const repaid=renderToStaticMarkup(h(LoanDetails,{loan:{...base,state:'REPAID',outstanding_principal_minor:'0',amount_due_minor:'0'},onAction:()=>{}}));
- assert.match(repaid,/Release application reservation/);assert.doesNotMatch(repaid,/Record full repayment/);
+ assert.doesNotMatch(repaid,/Release application reservation/);assert.doesNotMatch(repaid,/Record full repayment/);
 });
 
 const {ReitHoldingsCard}=await import('../src/components/ReitHoldings.tsx');
@@ -159,7 +162,7 @@ test('income view separates projections and empty local payout history without i
 test('research distinguishes illustrative assumptions from sourced ledger observations',()=>{
  const html=renderInvestment(AssetResearch);
  assert.match(html,/curated scenario/);assert.match(html,/No guaranteed buyer|no guaranteed buyer/);
- assert.match(html,/Configured property reference/);assert.match(html,/Curated demonstration labels/);
+ assert.match(html,/Configured property reference/);assert.match(html,/Curated property labels/);
  assert.match(html,/no independent appraisal|independent appraisal/);assert.match(html,/Explainable investment insights/);
 });
 
@@ -168,7 +171,7 @@ test('investor loan details never render lender decisions; lender receives state
  const investor=renderToStaticMarkup(h(LoanDetails,{loan:base,onAction:()=>{},role:'INVESTOR'}));
  assert.doesNotMatch(investor,/Simulate approval|Reject application|Simulate disbursement/);
  const lender=renderToStaticMarkup(h(LoanDetails,{loan:base,onAction:()=>{},role:'LENDER',canRepay:false}));
- assert.match(lender,/Simulate approval/);assert.match(lender,/Reject application/);assert.doesNotMatch(lender,/Simulate full repayment/);
+ assert.match(lender,/Approve &amp; reserve|Approve & reserve/);assert.match(lender,/Reject application/);assert.doesNotMatch(lender,/Simulate full repayment/);
 });
 
 const {default:App}=await import('../src/App.tsx');

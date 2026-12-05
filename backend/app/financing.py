@@ -10,11 +10,13 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 
 from app.dependencies import DemoActor, demo_actor, get_session
+from app.auth import INVESTOR_IDENTITIES
 from app.errors import ApplicationError, success
 from app.properties.models import ApplicationOperation
+from app.properties.archive import require_active, configured_archived_property_ids
 from app.transfers import Identifier
 from app.lenders import LENDERS, DEFAULT_LENDER, terms
-from app.wallet import MAX_CASH, change
+from app.wallet import MAX_CASH, DemoCashEntry, change
 from app.reservations import financing_reserved_quantity, offering_committed_quantity
 
 RESERVED = {'APPROVED', 'DISBURSED', 'REPAID'}
@@ -60,8 +62,9 @@ def finance_actor(request: Request, actor: Annotated[DemoActor, Depends(demo_act
 
 
 class FinancingService:
-    def __init__(self, database, gateway):
+    def __init__(self, database, gateway, archived_property_ids=None):
         self.database, self.gateway = database, gateway
+        self.archived_property_ids = configured_archived_property_ids(archived_property_ids)
 
     @staticmethod
     def rows(session, borrower=None):
@@ -71,11 +74,34 @@ class FinancingService:
         return session.scalars(query).all()
 
     @staticmethod
+    def borrower_name(borrower_id):
+        return next((identity.display_name for identity in INVESTOR_IDENTITIES.values()
+                      if identity.user_id == borrower_id), None)
+
+    @staticmethod
+    def enrich(data):
+        """Add narrowly scoped business display metadata to a financing record.
+
+        The record is already lender-authorized before this helper is called;
+        it does not expose the investor directory or alter authorization.
+        """
+        value = dict(data)
+        value.setdefault('borrower_name', FinancingService.borrower_name(value['borrower_id']))
+        lender_id = value.get('lender_id')
+        if isinstance(lender_id, str):
+            terms_snapshot = value.get('terms_snapshot')
+            snapshot_name = terms_snapshot.get('lender_name') if isinstance(terms_snapshot, dict) else None
+            value.setdefault('lender_name', snapshot_name)
+            if value.get('lender_name') is None:
+                value.setdefault('lender_name', next((item.name for item in LENDERS if item.id == lender_id), None))
+        return value
+
+    @staticmethod
     def data(row):
         data = json.loads(row.response_json)
         if data.get('type') != TYPE:
             raise ApplicationError(404, 'RESOURCE_NOT_FOUND', 'Financing application was not found.')
-        return data
+        return FinancingService.enrich(data)
 
     def reserved(self, session, borrower, property_id):
         return sum(data['quantity'] for row in self.rows(session, borrower)
@@ -85,6 +111,7 @@ class FinancingService:
         return self.reserved(session, borrower, property_id) + offering_committed_quantity(session, borrower, property_id)
 
     def eligibility(self, property_id, actor, correlation):
+        require_active(property_id, self.archived_property_ids)
         # Balance is always a fresh authenticated read, never a local projection.
         balance = self.gateway.balance(property_id, actor.user_id, correlation)
         with self.database.sessions() as session:
@@ -130,6 +157,7 @@ class FinancingService:
     def apply(self, command, actor, key, correlation):
         if actor.role != 'INVESTOR':
             raise ApplicationError(403, 'INSUFFICIENT_PERMISSIONS', 'Only the investor may apply for financing.')
+        require_active(command.property_id, self.archived_property_ids)
         encoded = json.dumps(command.model_dump(), sort_keys=True, separators=(',', ':'))
         digest = hashlib.sha256(('POST /api/v1/financing/applications\n' + encoded).encode()).hexdigest()
         # Network I/O precedes the short database write lock.
@@ -153,9 +181,11 @@ class FinancingService:
             if command.quantity > balance['quantity'] - self.total_reserved(session, actor.user_id, command.property_id):
                 raise ApplicationError(409, 'INSUFFICIENT_COLLATERAL', 'Requested units exceed currently eligible simulated collateral.')
             loan_id = str(uuid4())
-            data = dict(type=TYPE, id=loan_id, borrower_id=actor.user_id, **command.model_dump(), **valuation,
+            data = dict(type=TYPE, id=loan_id, borrower_id=actor.user_id,
+                        borrower_name=self.borrower_name(actor.user_id), **command.model_dump(), **valuation,
                         simulated=True, on_chain_lock=False, reservation_active=False,
                         terms_snapshot=snapshot, reviewer_context=None,
+                        lender_name=snapshot['lender_name'],
                         assessment=None, outstanding_principal_minor='0', amount_due_minor='0',
                         created_at=now(), timeline=[])
             self.event(data, 'APPLIED', actor)
@@ -168,9 +198,9 @@ class FinancingService:
     def action(self, loan_id, action, actor, correlation, lender_id=DEFAULT_LENDER):
         if action not in {'assess', 'approve', 'reject', 'disburse', 'repay', 'release'}:
             raise ApplicationError(404, 'RESOURCE_NOT_FOUND', 'Financing action was not found.')
-        required_role = 'INVESTOR' if action in {'repay', 'release'} else 'LENDER'
+        required_role = 'INVESTOR' if action == 'repay' else 'LENDER'
         if actor.role != required_role:
-            raise ApplicationError(403, 'INSUFFICIENT_PERMISSIONS', 'Investor repayment/release and lender decisions require their respective demo roles.')
+            raise ApplicationError(403, 'INSUFFICIENT_PERMISSIONS', 'Investor repayment and lender release or decisions require their respective demo roles.')
         with self.database.sessions() as session:
             _, initial = self.get(session, loan_id, actor, lender_id)
         # A new approval MUST recheck holdings, even following an earlier assessment.
@@ -186,8 +216,19 @@ class FinancingService:
             previous = dict(assess='APPLIED', approve='ASSESSED', reject=data['state'] if data['state'] in {'APPLIED', 'ASSESSED'} else None, disburse='APPROVED', repay='DISBURSED', release='REPAID')[action]
             if data['state'] != previous:
                 raise ApplicationError(409, 'INVALID_FINANCING_STATE', 'This action does not follow the current financing stage.')
-            if action in {'repay', 'release'} and actor.user_id != data['borrower_id']:
-                raise ApplicationError(403, 'INSUFFICIENT_PERMISSIONS', 'The investor must confirm simulated repayment and release.')
+            if action == 'repay' and actor.user_id != data['borrower_id']:
+                raise ApplicationError(403, 'INSUFFICIENT_PERMISSIONS', 'The investor must confirm simulated repayment.')
+            if action == 'release':
+                repayment_entry = session.scalar(select(DemoCashEntry).where(
+                    DemoCashEntry.loan_id == row.id,
+                    DemoCashEntry.investor_id == data['borrower_id'],
+                    DemoCashEntry.kind == 'REPAYMENT',
+                    DemoCashEntry.amount_minor == int(data['repayment_minor']),
+                ))
+                if data.get('amount_due_minor') != '0' or repayment_entry is None:
+                    raise ApplicationError(409, 'REPAYMENT_NOT_CONFIRMED', 'Full repayment must be confirmed before collateral release.')
+                if not data.get('reservation_active'):
+                    raise ApplicationError(409, 'COLLATERAL_NOT_RESERVED', 'This application has no active collateral reservation to release.')
             if balance is not None:
                 reserved = self.total_reserved(session, data['borrower_id'], data['property_id'])
                 other = reserved - (data['quantity'] if data['state'] in RESERVED else 0)
@@ -214,9 +255,12 @@ class FinancingService:
                 data['amount_due_minor'] = data['repayment_minor']
                 data['disbursed_at'] = now()
             if target == 'REPAID':
-                entry = change(session, data['borrower_id'], 'REPAYMENT', int(data['amount_due_minor']),
+                repayment_amount = int(data['amount_due_minor'])
+                entry = change(session, data['borrower_id'], 'REPAYMENT', repayment_amount,
                                'loan:repay:' + loan_id, loan_id)
                 data['wallet_repayment_entry_id'] = entry['id']
+                data['repaid_amount_minor'] = str(repayment_amount)
+                data['repaid_at'] = now()
                 data['outstanding_principal_minor'] = '0'
                 data['amount_due_minor'] = '0'
             if target == 'RELEASED':
@@ -234,7 +278,8 @@ Ready = Depends(get_session)
 
 
 def service(request):
-    return FinancingService(request.app.state.database, request.app.state.transfer_gateway)
+    return FinancingService(request.app.state.database, request.app.state.transfer_gateway,
+                            request.app.state.settings.archived_property_ids)
 
 
 @router.get('/lenders', response_model=None)

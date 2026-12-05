@@ -11,10 +11,12 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
 from app.dependencies import DemoActor, demo_actor, get_session
+from app.auth import INVESTOR_IDENTITIES
 from app.errors import ApplicationError, success
 from app.properties.models import ApplicationOperation, Property, PurchaseOperation, SaleOffering
 from app.registration import LedgerOperation
 from app.properties.service import PropertyService
+from app.properties.archive import require_active, is_archived
 from app.reservations import (financing_reserved_quantity,
                               offering_committed_quantity, purchase_reserved_cash,
                               transfer_reserved_quantity)
@@ -32,6 +34,7 @@ class OfferingCreate(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     property_id: Annotated[str, Field(pattern=r"^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$")]
     quantity: Annotated[int, Field(ge=1, le=MAX_QUANTITY)]
+    price_minor: str | None = Field(default=None, pattern=r"^[1-9][0-9]{0,15}$")
 
 
 class PurchaseRequest(BaseModel):
@@ -48,9 +51,13 @@ def available(offering: SaleOffering) -> int:
     return offering.offered_quantity - offering.sold_quantity - offering.reserved_quantity
 
 
-def offering_view(row: SaleOffering) -> dict:
+def offering_view(row: SaleOffering, property_issuer_id: str | None = None) -> dict:
+    seller = next((identity.display_name for identity in INVESTOR_IDENTITIES.values()
+                   if identity.user_id == row.issuer_id), None)
     return {
         "id": row.id, "property_id": row.property_id, "issuer_id": row.issuer_id,
+        "seller_id": row.issuer_id, "seller_name": seller,
+        "sale_type": "PRIMARY" if property_issuer_id == row.issuer_id else "SECONDARY",
         "offered_quantity": row.offered_quantity, "sold_quantity": row.sold_quantity,
         "reserved_quantity": row.reserved_quantity, "available_quantity": available(row),
         "price_minor": str(row.price_minor), "currency": row.currency,
@@ -97,24 +104,30 @@ class MarketplaceService:
     def create_offering(self, command: OfferingCreate, actor: DemoActor, correlation_id: str):
         with self.database.sessions() as session:
             record = self._property(session, command.property_id)
-            if record.issuer_id != actor.user_id:
-                raise ApplicationError(403, "INSUFFICIENT_PERMISSIONS", "Only the registered property issuer may create an offering.")
+            require_active(record.id, self.settings.archived_property_ids)
             if record.status != "DRAFT":
                 raise ApplicationError(409, "INVALID_PROPERTY_STATE", "The property is not in a supported application state.")
-            price_minor = record.issue_price_minor
             registered = session.scalar(select(LedgerOperation).where(
                 LedgerOperation.property_id == record.id,
                 LedgerOperation.state == "COMMITTED_VALID"))
             if registered is None:
                 raise ApplicationError(409, "PROPERTY_NOT_REGISTERED", "The property registration is not committed.")
+            try:
+                price_minor = int(command.price_minor) if command.price_minor is not None else record.issue_price_minor
+            except (TypeError, ValueError):
+                raise ApplicationError(422, "INVALID_AMOUNT", "Sale price must be a positive integer number of paise.") from None
+            if not 0 < price_minor <= MAX_MINOR:
+                raise ApplicationError(422, "INVALID_AMOUNT", "Sale price exceeds the supported integer-paise range.")
         self._issuance(command.property_id, correlation_id)
         with self.database.sessions() as session:
             session.connection().exec_driver_sql("BEGIN IMMEDIATE")
             record = self._property(session, command.property_id)
             active = session.scalar(select(SaleOffering).where(
-                SaleOffering.property_id == command.property_id, SaleOffering.status == "ACTIVE"))
+                SaleOffering.property_id == command.property_id,
+                SaleOffering.issuer_id == actor.user_id,
+                SaleOffering.status == "ACTIVE"))
             if active is not None:
-                raise ApplicationError(409, "ACTIVE_OFFERING_EXISTS", "The property already has an active offering.")
+                raise ApplicationError(409, "ACTIVE_OFFERING_EXISTS", "The seller already has an active offering for this property.")
             # Re-read after taking the local write lock.  The pre-lock
             # balance used by earlier versions could become stale while a
             # trusted direct transfer was committing its own reservation.
@@ -125,7 +138,7 @@ class MarketplaceService:
             if command.quantity > balance["quantity"] - reserved:
                 raise ApplicationError(409, "INSUFFICIENT_TRANSFERABLE_BALANCE", "The offering exceeds transferable issuer holdings.")
             timestamp = now()
-            row = SaleOffering(id=str(uuid4()), property_id=record.id, issuer_id=record.issuer_id,
+            row = SaleOffering(id=str(uuid4()), property_id=record.id, issuer_id=actor.user_id,
                                offered_quantity=command.quantity, sold_quantity=0, reserved_quantity=0,
                                price_minor=price_minor, currency="INR", status="ACTIVE",
                                created_at=timestamp, updated_at=timestamp)
@@ -134,24 +147,29 @@ class MarketplaceService:
                 session.commit()
             except IntegrityError:
                 session.rollback()
-                raise ApplicationError(409, "ACTIVE_OFFERING_EXISTS", "The property already has an active offering.") from None
-            return offering_view(row)
+                raise ApplicationError(409, "ACTIVE_OFFERING_EXISTS", "The seller already has an active offering for this property.") from None
+            return offering_view(row, record.issuer_id)
 
     def get_offering(self, offering_id: str):
         with self.database.sessions() as session:
             row = session.get(SaleOffering, offering_id)
             if row is None:
                 raise ApplicationError(404, "RESOURCE_NOT_FOUND", "Sale offering was not found.")
-            return offering_view(row)
+            property_row = session.get(Property, row.property_id)
+            return offering_view(row, property_row.issuer_id if property_row else None)
 
-    def list_offerings(self, issuer_id: str | None = None, active_only=True):
+    def list_offerings(self, issuer_id: str | None = None, active_only=True, include_archived: bool = False):
         with self.database.sessions() as session:
             query = select(SaleOffering)
             if active_only:
                 query = query.where(SaleOffering.status == "ACTIVE")
             if issuer_id is not None:
                 query = query.where(SaleOffering.issuer_id == issuer_id)
-            return [offering_view(row) for row in session.scalars(query.order_by(SaleOffering.created_at.desc())).all()]
+            rows = session.scalars(query.order_by(SaleOffering.created_at.desc())).all()
+            if not include_archived:
+                rows = [row for row in rows if not is_archived(row.property_id, self.settings.archived_property_ids)]
+            properties = {row.id: row.issuer_id for row in session.scalars(select(Property)).all()}
+            return [offering_view(row, properties.get(row.property_id)) for row in rows]
 
     def close_offering(self, offering_id: str, actor: DemoActor):
         with self.database.sessions() as session:
@@ -162,7 +180,8 @@ class MarketplaceService:
             if row.issuer_id != actor.user_id:
                 raise ApplicationError(403, "INSUFFICIENT_PERMISSIONS", "Only the offering issuer may close it.")
             if row.status != "ACTIVE":
-                return offering_view(row)
+                property_row = session.get(Property, row.property_id)
+                return offering_view(row, property_row.issuer_id if property_row else None)
             unresolved = session.scalar(select(PurchaseOperation.id).where(
                 PurchaseOperation.offering_id == row.id,
                 PurchaseOperation.state.in_(ACTIVE_PURCHASE_STATES)).limit(1))
@@ -171,7 +190,8 @@ class MarketplaceService:
             row.status = "CLOSED"
             row.updated_at = now()
             session.commit()
-            return offering_view(row)
+            property_row = session.get(Property, row.property_id)
+            return offering_view(row, property_row.issuer_id if property_row else None)
 
     def _purchase_reservation(self, command: PurchaseRequest, actor: DemoActor, key: str, correlation_id: str):
         digest = hashlib.sha256(("POST /api/v1/marketplace/purchases\n" + json.dumps(
@@ -189,6 +209,7 @@ class MarketplaceService:
                 raise ApplicationError(409, "OFFERING_NOT_ACTIVE", "The sale offering is not active.")
             if offering.issuer_id == actor.user_id:
                 raise ApplicationError(422, "SELF_PURCHASE_NOT_ALLOWED", "The issuer cannot purchase from its own offering.")
+            require_active(offering.property_id, self.settings.archived_property_ids)
             if command.quantity > available(offering):
                 raise ApplicationError(409, "INSUFFICIENT_OFFERING_INVENTORY", "The requested quantity exceeds offering availability.")
             if command.quantity * offering.price_minor > MAX_MINOR:
@@ -266,7 +287,7 @@ class MarketplaceService:
     def _transfer(self, purchase: PurchaseOperation, actor: DemoActor, correlation_id: str):
         command = TransferRequest(asset_id=purchase.property_id, from_user_id=purchase.seller_id,
             to_user_id=purchase.buyer_id, quantity=purchase.quantity, kind="ACQUISITION", payment_outcome="SUCCESS")
-        result = TransferService(self.database, self.gateway).initiate(
+        result = TransferService(self.database, self.gateway, self.settings.archived_property_ids).initiate(
             command, actor, "purchase-transfer:" + purchase.id, correlation_id,
             purchase_offering_id=purchase.offering_id, operation_id=purchase.id)
         with self.database.sessions() as session:
@@ -350,9 +371,11 @@ class MarketplaceService:
             except ApplicationError as error:
                 return self._transfer_error(purchase_id, error)
         elif transfer_operation.status in {"SUBMISSION_PENDING", "SUBMITTED", "UNKNOWN"}:
-            transfer = TransferService(self.database, self.gateway).reconcile(purchase_id, actor.user_id, correlation_id)
+            transfer = TransferService(self.database, self.gateway, self.settings.archived_property_ids).reconcile(
+                purchase_id, actor.user_id, correlation_id)
         else:
-            transfer = TransferService(self.database, self.gateway).read(purchase_id, actor.user_id)
+            transfer = TransferService(self.database, self.gateway, self.settings.archived_property_ids).read(
+                purchase_id, actor.user_id)
         with self.database.sessions() as session:
             purchase = session.get(PurchaseOperation, purchase_id)
             purchase.transfer_operation_id = purchase_id
@@ -390,9 +413,12 @@ def create_offering(command: OfferingCreate, request: Request, actor: Actor):
 
 
 @router.get("/offerings", dependencies=[Ready])
-def list_offerings(request: Request, actor: Actor, mine: bool = False, active_only: bool = True):
+def list_offerings(request: Request, actor: Actor, mine: bool = False, active_only: bool = True,
+                   include_archived: bool = False):
     actor = investor_actor(actor)
-    return success(request, service(request).list_offerings(actor.user_id if mine else None, active_only=active_only))
+    return success(request, service(request).list_offerings(actor.user_id if mine else None,
+                                                            active_only=active_only,
+                                                            include_archived=include_archived))
 
 
 @router.get("/offerings/{offering_id}", dependencies=[Ready])
