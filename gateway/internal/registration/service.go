@@ -13,7 +13,7 @@ import (
 	"regexp"
 )
 
-const Signer = "Org1MSP:9c8bc289410d1587a5a0df6a839db25783475d50615d1f4009c9fe0442b5475b"
+const Signer = "Org1MSP:5cfa0ecfc1d4c65476db0fcb035d806fff1fdce56ba5bd1e56b762a1b5347a89"
 
 var uuid = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$`)
 var digestPattern = regexp.MustCompile(`^[0-9a-f]{64}$`)

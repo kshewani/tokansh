@@ -34,6 +34,26 @@ Gateway configuration (in `gateway/.env`):
 - **Certificate and key must match**
 - Key file must be the raw private key (not the cert)
 
+## Key Permissions (Docker)
+
+The private key may stay at `0600`. The Compose stack does **not** mount the
+key directory into the gateway as-is: the one-shot `gateway-key-init` service
+copies `User1@org1.example.com-key` into the `gateway_secrets` volume, changes
+its owner to the distroless `nonroot` user (`65532`), and sets mode `0400`.
+The gateway then reads `/run/secrets/drunix_key` read-only.
+
+After rotating the DRUNIX certificates and updating these files, refresh the
+copy the gateway reads:
+
+```bash
+docker compose up -d --force-recreate gateway
+# or explicitly:
+docker compose run --rm gateway-key-init
+docker compose restart gateway
+```
+
+Never commit the private key. It is a secret and must not be shared.
+
 ## Example Setup
 
 ```bash

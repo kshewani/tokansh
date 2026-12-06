@@ -70,6 +70,27 @@ services:
     depends_on:
       - gateway
 
+  # One-shot init: copies the host private key (kept at 0600) into a
+  # Docker-managed volume owned by the distroless nonroot user (65532).
+  # This keeps the host key unreadable to other host users while still
+  # letting the non-root gateway process read it.
+  gateway-key-init:
+    image: busybox:latest
+    user: "0:0"
+    command:
+      - sh
+      - -c
+      - |
+        set -eu
+        cp /certs/User1@org1.example.com-key /run/secrets/drunix_key
+        chown 65532:65532 /run/secrets/drunix_key
+        chmod 0400 /run/secrets/drunix_key
+    volumes:
+      - ./drunix-certs:/certs:ro
+      - gateway_secrets:/run/secrets
+    network_mode: "none"
+    restart: "no"
+
   gateway:
     build:
       context: ./gateway
@@ -79,9 +100,12 @@ services:
     environment:
       # Override listen address to bind all interfaces inside container
       - DRUNIX_LISTEN_ADDRESS=0.0.0.0:8001
+      # Private key comes from the init-managed volume, not from /certs.
+      - DRUNIX_KEY_PATH=/run/secrets/drunix_key
     volumes:
-      # Mount DRUNIX certificates from host (edit paths in gateway/.env)
+      # Public certificates only; the private key is provided via secrets.
       - ./drunix-certs:/certs:ro
+      - gateway_secrets:/run/secrets:ro
     ports:
       - "8001:8001"
     extra_hosts:
@@ -89,6 +113,9 @@ services:
     networks:
       - tokansh
     restart: unless-stopped
+    depends_on:
+      gateway-key-init:
+        condition: service_completed_successfully
 
   nginx:
     image: nginx:alpine
@@ -105,6 +132,8 @@ services:
 
 volumes:
   tokansh_data:
+    driver: local
+  gateway_secrets:
     driver: local
 
 networks:

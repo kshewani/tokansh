@@ -24,7 +24,7 @@ const (
 	maxCommandBytes               = 4096
 	registrationMSP               = "Org1MSP"
 	registrationDN                = "x509::CN=User1@org1.example.com,OU=client,L=San Francisco,ST=California,C=US::CN=ca.org1.example.com,O=org1.example.com,L=San Francisco,ST=California,C=US"
-	registrationFingerprint       = "9c8bc289410d1587a5a0df6a839db25783475d50615d1f4009c9fe0442b5475b"
+	registrationFingerprint       = "5cfa0ecfc1d4c65476db0fcb035d806fff1fdce56ba5bd1e56b762a1b5347a89"
 )
 
 var (
